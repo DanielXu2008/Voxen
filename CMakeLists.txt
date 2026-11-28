@@ -14,7 +14,11 @@ set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -Wno-deprecated-gpu-targets")
 # Smoke tests
 add_executable(hello smoke/hello.cpp)
 add_executable(hello_cuda smoke/hello.cu)
+
+# Tools
 add_executable(gen_tone tools/gen_tone.cpp)
+add_executable(pitch_track tools/pitch_track.cpp)
+target_link_libraries(pitch_track PRIVATE voxen_dsp)
 
 # Tests
 add_executable(test_fft tests/test_fft.cpp) 
