@@ -33,3 +33,7 @@ find_package(CUDAToolkit REQUIRED)
 add_library(voxen_dsp STATIC src/fft.cu src/wav.cpp src/hps.cpp)
 target_include_directories(voxen_dsp PUBLIC src)
 target_link_libraries(voxen_dsp PUBLIC CUDA::cudart)
+
+# Main
+add_executable(voxen src/main.cpp)
+target_include_directories(voxen SYSTEM PRIVATE third_party/miniaudio)
