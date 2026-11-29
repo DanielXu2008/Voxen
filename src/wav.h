@@ -11,3 +11,6 @@ struct WavData {
 
 // Reads 16-bit PCM, 24-bit PCM, or 32-bit float WAV. Throws std::runtime_error on failure.
 WavData readWav(const std::string& path);
+
+// Writes 16-bit mono PCM. Samples are clamped to -1..1. Throws std::runtime_error on failure.
+void writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate);

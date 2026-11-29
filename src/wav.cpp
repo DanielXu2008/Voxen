@@ -1,6 +1,7 @@
 #include "wav.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -97,4 +98,25 @@ WavData readWav(const std::string& path) {
         wav.samples[f] = sum / channels;
     }
     return wav;
+}
+
+void writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) throw std::runtime_error("writeWav: cannot open " + path);
+
+    auto u16 = [&](std::uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
+    auto u32 = [&](std::uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
+
+    const std::uint32_t dataSize = static_cast<std::uint32_t>(samples.size() * 2);
+    out.write("RIFF", 4); u32(36 + dataSize); out.write("WAVE", 4);
+    out.write("fmt ", 4); u32(16); u16(1); u16(1);
+    u32(static_cast<std::uint32_t>(sampleRate)); u32(static_cast<std::uint32_t>(sampleRate) * 2); u16(2); u16(16);
+    out.write("data", 4); u32(dataSize);
+
+    std::vector<std::int16_t> pcm(samples.size());
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        pcm[i] = static_cast<std::int16_t>(std::lround(std::clamp(samples[i], -1.0f, 1.0f) * 32767.0f));
+    }
+    out.write(reinterpret_cast<const char*>(pcm.data()), dataSize);
+    if (!out) throw std::runtime_error("writeWav: write failed for " + path);
 }
