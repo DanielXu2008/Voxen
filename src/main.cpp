@@ -1,5 +1,6 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
+#include "server.h"
 
 #include <cstdint>
 #include <cstring>
@@ -50,6 +51,9 @@ std::uint32_t pickDevice(const std::string& label, const ma_device_info* infos, 
 }
 
 int main() {
+    AppServer appServer(8080, "127.0.0.1");
+    appServer.start();
+
     ma_context context;
     if (ma_result result = ma_context_init(nullptr, 0, nullptr, &context); result != MA_SUCCESS) {
         std::cerr << "ma_context_init failed: " << ma_result_description(result) << '\n';

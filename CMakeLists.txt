@@ -55,6 +55,11 @@ add_executable(test_hps tests/test_hps.cpp)
 target_link_libraries(test_hps PRIVATE voxen_dsp)
 
 # Main application
-add_executable(voxen src/main.cpp)
+add_executable(voxen src/main.cpp src/server.cpp)
 target_include_directories(voxen SYSTEM PRIVATE third_party/miniaudio)
 target_link_libraries(voxen PRIVATE ixwebsocket)
+
+if(WIN32)
+    # Exclude legacy Winsock 1.1 (avoids winsock2.h clash) and Windows min/max macros
+    target_compile_definitions(voxen PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
