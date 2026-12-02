@@ -6,8 +6,27 @@
 AppServer::AppServer(int port, std::string host) : port_(port), host_(host), server_(port, host) {
     ix::initNetSystem();
     server_.setOnClientMessageCallback(
-        [](std::shared_ptr<ix::ConnectionState> connectionState, ix::WebSocket& webSocket, const ix::WebSocketMessagePtr& msg) {
+        [this](std::shared_ptr<ix::ConnectionState> connectionState, ix::WebSocket& webSocket, const ix::WebSocketMessagePtr& msg) {
             if (msg->type == ix::WebSocketMessageType::Open) {
+                std::string origin;
+                for (const auto& [k, v]: msg->openInfo.headers) {
+                    if (k == "Origin" || k == "origin") {
+                        origin = v;
+                        break;
+                    }
+                }       
+                if (origin != "http://localhost:5173" && origin != "http://127.0.0.1:5173") {
+                    std::cout << "Rejected connection from origin: " << origin << "\n";
+                    webSocket.close(1008, "origin not allowed");
+                    return;
+                }
+
+                for (const auto& client: server_.getClients()) {
+                    if (client.get() != &webSocket) {
+                        client->close(4000, "replaced");
+                    }
+                }
+
                 std::cout << "New connection from " << connectionState->getRemoteIp() << std::endl;
             } 
             else if (msg->type == ix::WebSocketMessageType::Message) {
