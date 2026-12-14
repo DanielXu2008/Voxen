@@ -2,6 +2,8 @@
 #include "miniaudio.h"
 #include "server.h"
 #include "protocol.h"
+#include "engine.h"
+#include "hps.h"
 
 #include <chrono>
 #include <cmath>
@@ -20,8 +22,7 @@ constexpr std::uint32_t PERIOD_FRAMES = 256;
 // Runs on miniaudio's audio thread every period. Keep it fast: no printing, no allocation.
 // Whatever is written to `output` is what the playback device plays.
 void dataCallback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
-    (void)device;
-    std::memcpy(output, input, frameCount * sizeof(float)); // mono f32: 1 float per frame
+    static_cast<AudioEngine*>(device->pUserData)->processBlock(static_cast<const float*>(input), static_cast<float*>(output), frameCount);
 }
 
 // Calls the matching uninit function when it goes out of scope, including on early return.
@@ -60,58 +61,24 @@ int main() {
     AppServer appServer(8080, "127.0.0.1");
     appServer.start();
 
-    std::jthread telemetryThread([&appServer](std::stop_token stoken) {
-        using clock = std::chrono::steady_clock;
-        constexpr auto sendInterval = std::chrono::microseconds(33'333); // ~30 Hz
-        constexpr double sampleRate = static_cast<double>(SAMPLE_RATE);
-        constexpr std::uint64_t hop = PERIOD_FRAMES;
+    AudioEngine engine;
 
+    std::jthread telemetryThread([&appServer, &engine](std::stop_token stoken) {
         std::uint32_t sequence = 0;
         std::uint64_t sampleIndex = 0;
-        double hopAccumulator = 0.0;
-
         std::vector<PitchRecord> batch;
         std::vector<std::uint8_t> packet;
-        auto lastTick = clock::now();
 
         while (!stoken.stop_requested()) {
-            std::this_thread::sleep_until(lastTick + sendInterval);
-            const auto now = clock::now();
-            const double elapsedSec = std::chrono::duration<double>(now - lastTick).count();
-            lastTick = now;
+            std::this_thread::sleep_for(std::chrono::milliseconds(33)); // ~30 Hz
 
-            // 1. Fractional hop accumulator prevents long-term drift
-            hopAccumulator += elapsedSec * (sampleRate / static_cast<double>(hop));
-            const auto count = static_cast<std::uint32_t>(hopAccumulator);
-            hopAccumulator -= static_cast<double>(count);
+            engine.ring.drain(batch);
+            if (batch.empty()) continue;
 
-            if (count == 0) continue;
-
-            // 2. Generate records from audio sample time (t = index / 48000.0)
-            batch.resize(count);
-            for (std::uint32_t i = 0; i < count; ++i) {
-                const std::uint64_t idx = sampleIndex + (i + 1) * hop; // window end
-                const double t = static_cast<double>(idx) / sampleRate;
-                const double period = 16.0;
-                const double cycle = std::fmod(t, period);
-
-                const bool voiced = (cycle < 12.0);
-                const double norm = 0.5 * (1.0 - std::cos(2.0 * std::numbers::pi * (cycle / period)));
-
-                const float hz = voiced ? static_cast<float>(110.0 + 330.0 * norm) : 0.0f;
-
-                batch[i] = PitchRecord{
-                    .hz = hz,
-                    .confidence = voiced ? 0.95f : 0.10f,
-                    .voiced = voiced ? 1.0f : 0.0f,
-                };
-            }
-
-            // 3. Encode batch (first record's window end is sampleIndex + hop) and send
-            encodePitchBatch(packet, sequence++, sampleIndex + hop, batch);
+            encodePitchBatch(packet, sequence++, sampleIndex + PERIOD_FRAMES, batch);
             appServer.broadcastBinary(packet);
 
-            sampleIndex += static_cast<std::uint64_t>(count) * hop;
+            sampleIndex += static_cast<std::uint64_t>(batch.size()) * PERIOD_FRAMES;
         }
     });
 
@@ -140,6 +107,7 @@ int main() {
     std::uint32_t playbackIndex = pickDevice("playback", playbackInfos, playbackCount);
 
     ma_device_config config = ma_device_config_init(ma_device_type_duplex);
+    config.pUserData = &engine;
     config.capture.pDeviceID = &captureInfos[captureIndex].id;
     config.capture.format = ma_format_f32;
     config.capture.channels = 1;
