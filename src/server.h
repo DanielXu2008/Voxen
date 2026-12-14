@@ -1,3 +1,5 @@
+#pragma once
+
 #include "ixwebsocket/IXNetSystem.h"
 #include "ixwebsocket/IXWebSocketServer.h"
 

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(Voxen LANGUAGES CXX CUDA)
 
 # Language standards
@@ -23,7 +23,7 @@ set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(ixwebsocket
     GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git
-    GIT_TAG        3d9c87b
+    GIT_TAG        3d9c87b546f2eb9ac42f4f5d213ea0f191181fe7 # v13.0.0
     SYSTEM
 )
 

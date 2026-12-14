@@ -69,8 +69,12 @@ int main() {
         std::vector<PitchRecord> batch;
         std::vector<std::uint8_t> packet;
 
+        constexpr auto SEND_INTERVAL = std::chrono::milliseconds(33); // ~30 Hz
+        auto nextSend = std::chrono::steady_clock::now();
+
         while (!stoken.stop_requested()) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(33)); // ~30 Hz
+            nextSend += SEND_INTERVAL;
+            std::this_thread::sleep_until(nextSend);
 
             engine.ring.drain(batch);
             if (batch.empty()) continue;
