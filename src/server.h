@@ -2,6 +2,8 @@
 #include "ixwebsocket/IXWebSocketServer.h"
 
 #include <string>
+#include <span>
+#include <cstdint>
 
 class AppServer {
 public:
@@ -10,6 +12,8 @@ public:
 
     void start();
     void stop();
+
+    void broadcastBinary(std::span<const std::uint8_t> data);
 
 private:
     int port_;

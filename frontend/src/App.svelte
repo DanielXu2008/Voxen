@@ -1,5 +1,5 @@
-<script>
-  import { conn } from './lib/connection.svelte'
+<script lang="ts">
+  import { conn, telemetry } from './lib/connection.svelte'
   import svelteLogo from './assets/svelte.svg'
   import viteLogo from './assets/vite.svg'
   import heroImg from './assets/hero.png'
@@ -13,10 +13,14 @@
     <img src={viteLogo} class="vite" alt="Vite logo" />
   </div>
   <div>
-    <h1>Get started</h1>
+    <h1>{telemetry.noteName}</h1>
     <div>
       <p>Socket Status: <strong>{conn.status}</strong></p>
-      <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
+      <p>
+        <code>{telemetry.voiced ? `${telemetry.hz.toFixed(1)} Hz` : '--- Hz'}</code>
+        <code>{telemetry.voiced ? `${telemetry.cents > 0 ? '+' : ''}${telemetry.cents} ¢` : '-- ¢'}</code>
+        <code>{(telemetry.confidence * 100).toFixed(0)}%</code>
+      </p>
     </div>
   </div>
   <Counter />

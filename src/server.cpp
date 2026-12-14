@@ -26,7 +26,9 @@ AppServer::AppServer(int port, std::string host) : port_(port), host_(host), ser
                         client->close(4000, "replaced");
                     }
                 }
-
+                
+                webSocket.send(R"({"type":"config","sampleRate":48000,"hop":256})", false);
+                
                 std::cout << "New connection from " << connectionState->getRemoteIp() << std::endl;
             } 
             else if (msg->type == ix::WebSocketMessageType::Message) {
@@ -59,4 +61,13 @@ void AppServer::start() {
 
 void AppServer::stop(){
     server_.stop();
+}
+
+void AppServer::broadcastBinary(std::span<const std::uint8_t> data) {
+    const std::string payload(reinterpret_cast<const char*>(data.data()), data.size());
+    for (const auto& client : server_.getClients()) {
+        if (client->getReadyState() == ix::ReadyState::Open && client->bufferedAmount() < 256 * 1024) {
+            client->sendBinary(payload);
+        }
+    }
 }

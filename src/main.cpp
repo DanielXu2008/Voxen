@@ -1,12 +1,18 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 #include "server.h"
+#include "protocol.h"
 
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
 #include <iostream>
+#include <numbers>
 #include <string>
+#include <thread>
+#include <vector>
 
 constexpr std::uint32_t SAMPLE_RATE = 48000;
 constexpr std::uint32_t PERIOD_FRAMES = 256;
@@ -53,6 +59,61 @@ std::uint32_t pickDevice(const std::string& label, const ma_device_info* infos, 
 int main() {
     AppServer appServer(8080, "127.0.0.1");
     appServer.start();
+
+    std::jthread telemetryThread([&appServer](std::stop_token stoken) {
+        using clock = std::chrono::steady_clock;
+        constexpr auto sendInterval = std::chrono::microseconds(33'333); // ~30 Hz
+        constexpr double sampleRate = static_cast<double>(SAMPLE_RATE);
+        constexpr std::uint64_t hop = PERIOD_FRAMES;
+
+        std::uint32_t sequence = 0;
+        std::uint64_t sampleIndex = 0;
+        double hopAccumulator = 0.0;
+
+        std::vector<PitchRecord> batch;
+        std::vector<std::uint8_t> packet;
+        auto lastTick = clock::now();
+
+        while (!stoken.stop_requested()) {
+            std::this_thread::sleep_until(lastTick + sendInterval);
+            const auto now = clock::now();
+            const double elapsedSec = std::chrono::duration<double>(now - lastTick).count();
+            lastTick = now;
+
+            // 1. Fractional hop accumulator prevents long-term drift
+            hopAccumulator += elapsedSec * (sampleRate / static_cast<double>(hop));
+            const auto count = static_cast<std::uint32_t>(hopAccumulator);
+            hopAccumulator -= static_cast<double>(count);
+
+            if (count == 0) continue;
+
+            // 2. Generate records from audio sample time (t = index / 48000.0)
+            batch.resize(count);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const std::uint64_t idx = sampleIndex + (i + 1) * hop; // window end
+                const double t = static_cast<double>(idx) / sampleRate;
+                const double period = 16.0;
+                const double cycle = std::fmod(t, period);
+
+                const bool voiced = (cycle < 12.0);
+                const double norm = 0.5 * (1.0 - std::cos(2.0 * std::numbers::pi * (cycle / period)));
+
+                const float hz = voiced ? static_cast<float>(110.0 + 330.0 * norm) : 0.0f;
+
+                batch[i] = PitchRecord{
+                    .hz = hz,
+                    .confidence = voiced ? 0.95f : 0.10f,
+                    .voiced = voiced ? 1.0f : 0.0f,
+                };
+            }
+
+            // 3. Encode batch (first record's window end is sampleIndex + hop) and send
+            encodePitchBatch(packet, sequence++, sampleIndex + hop, batch);
+            appServer.broadcastBinary(packet);
+
+            sampleIndex += static_cast<std::uint64_t>(count) * hop;
+        }
+    });
 
     ma_context context;
     if (ma_result result = ma_context_init(nullptr, 0, nullptr, &context); result != MA_SUCCESS) {
