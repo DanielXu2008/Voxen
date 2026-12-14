@@ -1,4 +1,5 @@
 <script>
+  import { conn } from './lib/connection.svelte'
   import svelteLogo from './assets/svelte.svg'
   import viteLogo from './assets/vite.svg'
   import heroImg from './assets/hero.png'
@@ -13,7 +14,10 @@
   </div>
   <div>
     <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
+    <div>
+      <p>Socket Status: <strong>{conn.status}</strong></p>
+      <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
+    </div>
   </div>
   <Counter />
 </section>
@@ -87,3 +91,10 @@
 
 <div class="ticks"></div>
 <section id="spacer"></section>
+
+{#if conn.status === 'taken over'}
+  <dialog {@attach (el) => el.showModal()}>
+    <h2>Session Replaced</h2>
+    <p>This app was opened in another tab. You can safely close this tab.</p>
+  </dialog>
+{/if}
